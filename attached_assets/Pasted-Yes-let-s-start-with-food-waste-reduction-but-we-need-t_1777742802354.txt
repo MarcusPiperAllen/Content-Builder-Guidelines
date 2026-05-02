@@ -1,0 +1,125 @@
+Yes — let’s start with food waste reduction, but we need to build the version that can actually work today.
+
+The mistake would be trying to connect directly to Giant, Aldi, and Harris Teeter inventory APIs on day one. Giant, Aldi, and Harris Teeter all have weekly-ad pages, but “near-expiration manager special” inventory is usually not exposed publicly. Giant’s circular asks for ZIP code/store selection, Aldi has weekly specials, and Harris Teeter has a weekly ad; Kroger/Harris Teeter also has developer APIs for locations/products, but that is not the same thing as real-time clearance food inventory.  ￼
+
+Build the smart V1
+
+Call it:
+
+WasteNot Alexandria
+
+Purpose:
+
+Help people in Alexandria find and share near-expiration grocery deals before food gets wasted.
+
+V1 should be community-powered
+
+Users can:
+
+1. See a deal feed
+2. Filter by store
+3. Add a deal manually
+4. Upload/take a photo later
+5. See expiration timing
+6. Save favorite stores
+
+Start with stores like:
+
+* Giant
+* Aldi
+* Harris Teeter
+* Safeway
+* Lidl
+* Wegmans
+* Trader Joe’s
+
+Do not start with APIs
+
+APIs come later.
+
+The first working version should use:
+
+* sample deal data
+* manual deal entry
+* store filter
+* localStorage
+* optional camera/photo input placeholder
+
+First Replit prompt
+
+Build a responsive web app called WasteNot Alexandria.
+
+Purpose:
+WasteNot Alexandria helps people find and share grocery deals on food that may be close to expiration, discounted, or marked down locally.
+
+This is Version 1.
+
+Build it as a web app, not a native mobile app.
+
+Tech:
+Use plain HTML, CSS, and JavaScript only.
+No backend.
+No login.
+No database.
+No external APIs.
+Use localStorage for saved deals and favorite stores.
+
+Design:
+Apple-clean design.
+White and light gray background.
+Emerald green accents for savings.
+Mobile-first.
+Large buttons and readable cards.
+
+Core features:
+
+1. Deal Feed
+    Show deal cards with:
+
+* Item name
+* Store name
+* Neighborhood
+* Original price
+* Sale price
+* Savings percentage
+* Expiration date or “expires soon”
+* Notes
+* Posted time
+
+2. Add Deal Form
+    Allow user to add:
+
+* Item name
+* Store: Giant, Aldi, Harris Teeter, Safeway, Lidl, Wegmans, Trader Joe’s, Other
+* Neighborhood: Old Town, Del Ray, West End, Landmark, Kingstowne, Potomac Yard, Other
+* Original price
+* Sale price
+* Expiration date
+* Notes
+
+3. Store Filter
+    Allow users to filter deals by store.
+4. Neighborhood Filter
+    Allow users to filter deals by Alexandria neighborhood.
+5. Savings Sort
+    Allow users to sort by highest savings or soonest expiration.
+6. Camera / Photo Placeholder
+    Add a button called “Scan Deal Sticker.”
+    For V1, do not implement OCR.
+    When clicked, show a message:
+    “Photo scanning will be added in a future version. For now, enter the deal manually.”
+7. Favorite Stores
+    Allow user to mark stores as favorites and save that preference in localStorage.
+8. Sample Deals
+    Preload a few realistic sample deals for Alexandria grocery stores.
+
+Important:
+Do not claim official store partnerships.
+Add small disclaimer:
+“Community-posted deals. Availability and pricing may change by store.”
+
+Make the app polished enough to demo from a phone.
+
+That is the build.
+
+This version gets you something real today without waiting on grocery APIs.

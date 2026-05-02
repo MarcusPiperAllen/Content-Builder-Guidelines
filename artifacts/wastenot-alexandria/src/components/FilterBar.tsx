@@ -1,5 +1,5 @@
-import { Star } from "lucide-react";
-import { STORES, Store, NEIGHBORHOODS, Neighborhood } from "@/types/deal";
+import { Star, Flame } from "lucide-react";
+import { STORES, Store, NEIGHBORHOODS, Neighborhood, SortOption } from "@/types/deal";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -8,8 +8,8 @@ interface FilterBarProps {
   onStoreChange: (store: Store | "All") => void;
   activeNeighborhood: Neighborhood | "All";
   onNeighborhoodChange: (n: Neighborhood | "All") => void;
-  sortBy: "discount" | "expiration";
-  onSortChange: (s: "discount" | "expiration") => void;
+  sortBy: SortOption;
+  onSortChange: (s: SortOption) => void;
   favorites: string[];
 }
 
@@ -33,13 +33,13 @@ export function FilterBar({
   return (
     <div className="space-y-3">
       {/* Store chips */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-hide" style={{ scrollbarWidth: "none" }}>
+      <div className="flex items-center gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
         <button
           onClick={() => onStoreChange("All")}
           className={cn(
             "flex-shrink-0 text-xs font-medium px-3 py-1.5 rounded-full border transition-all duration-150",
             activeStore === "All"
-              ? "bg-primary text-primary-foreground border-primary shadow-sm"
+              ? "bg-foreground text-background border-foreground shadow-sm"
               : "bg-card text-muted-foreground border-border hover:border-primary/40 hover:text-foreground"
           )}
           data-testid="filter-store-all"
@@ -53,7 +53,7 @@ export function FilterBar({
             className={cn(
               "flex-shrink-0 flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-full border transition-all duration-150",
               activeStore === store
-                ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                ? "bg-foreground text-background border-foreground shadow-sm"
                 : "bg-card text-muted-foreground border-border hover:border-primary/40 hover:text-foreground"
             )}
             data-testid={`filter-store-${store.replace(/\s+/g, "-").toLowerCase()}`}
@@ -67,9 +67,9 @@ export function FilterBar({
       </div>
 
       {/* Neighborhood + Sort row */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 flex-wrap">
         <Select value={activeNeighborhood} onValueChange={(v) => onNeighborhoodChange(v as Neighborhood | "All")}>
-          <SelectTrigger className="h-8 text-xs flex-1 bg-card" data-testid="filter-neighborhood">
+          <SelectTrigger className="h-9 text-xs flex-1 min-w-[140px] bg-card rounded-xl" data-testid="filter-neighborhood">
             <SelectValue placeholder="Neighborhood" />
           </SelectTrigger>
           <SelectContent>
@@ -80,12 +80,12 @@ export function FilterBar({
           </SelectContent>
         </Select>
 
-        <div className="flex rounded-lg border border-border overflow-hidden bg-card flex-shrink-0">
+        <div className="flex rounded-xl border border-border overflow-hidden bg-card flex-shrink-0">
           <button
             onClick={() => onSortChange("discount")}
             className={cn(
-              "text-xs px-3 py-1.5 font-medium transition-colors",
-              sortBy === "discount" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+              "text-xs px-3 py-2 font-medium transition-colors",
+              sortBy === "discount" ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"
             )}
             data-testid="sort-discount"
           >
@@ -94,12 +94,25 @@ export function FilterBar({
           <button
             onClick={() => onSortChange("expiration")}
             className={cn(
-              "text-xs px-3 py-1.5 font-medium transition-colors border-l border-border",
-              sortBy === "expiration" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+              "text-xs px-3 py-2 font-medium transition-colors border-l border-border",
+              sortBy === "expiration" ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"
             )}
             data-testid="sort-expiration"
           >
             Ending Soon
+          </button>
+          <button
+            onClick={() => onSortChange("budget")}
+            className={cn(
+              "flex items-center gap-1 text-xs px-3 py-2 font-medium transition-colors border-l border-border",
+              sortBy === "budget"
+                ? "bg-gradient-to-r from-orange-500 to-red-500 text-white"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+            data-testid="sort-budget"
+          >
+            <Flame className="w-3 h-3" />
+            Budget Busters
           </button>
         </div>
       </div>

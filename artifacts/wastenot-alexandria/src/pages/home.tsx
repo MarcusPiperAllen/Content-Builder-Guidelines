@@ -2,44 +2,58 @@ import { useState, useMemo } from "react";
 import { Link } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { Camera, Plus, Leaf } from "lucide-react";
-import { Deal, Store, Neighborhood } from "@/types/deal";
+import { Deal, Store, Neighborhood, SortOption } from "@/types/deal";
 import { storage } from "@/lib/storage";
 import { DealCard } from "@/components/DealCard";
 import { FilterBar } from "@/components/FilterBar";
+import { HotSpot } from "@/components/HotSpot";
+import { ScanDialog } from "@/components/ScanDialog";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
 export default function Home() {
   const [deals, setDeals] = useState<Deal[]>(() => storage.getDeals());
   const [favorites, setFavorites] = useState<string[]>(() => storage.getFavorites());
   const [activeStore, setActiveStore] = useState<Store | "All">("All");
   const [activeNeighborhood, setActiveNeighborhood] = useState<Neighborhood | "All">("All");
-  const [sortBy, setSortBy] = useState<"discount" | "expiration">("discount");
+  const [sortBy, setSortBy] = useState<SortOption>("discount");
   const [scanDialogOpen, setScanDialogOpen] = useState(false);
 
   const filteredDeals = useMemo(() => {
     let result = [...deals];
     if (activeStore !== "All") result = result.filter(d => d.store === activeStore);
     if (activeNeighborhood !== "All") result = result.filter(d => d.neighborhood === activeNeighborhood);
+
+    // Sort logic
     if (sortBy === "discount") {
       result.sort((a, b) => b.savingsPct - a.savingsPct);
-    } else {
+    } else if (sortBy === "expiration") {
       result.sort((a, b) => new Date(a.expirationDate).getTime() - new Date(b.expirationDate).getTime());
+    } else if (sortBy === "budget") {
+      // Budget Busters: 50%+ first (sorted by discount desc), then everything else (by discount desc)
+      result.sort((a, b) => {
+        const aBuster = a.savingsPct >= 50 ? 1 : 0;
+        const bBuster = b.savingsPct >= 50 ? 1 : 0;
+        if (aBuster !== bBuster) return bBuster - aBuster;
+        return b.savingsPct - a.savingsPct;
+      });
     }
+
+    // Always push sold-out to the bottom
+    result.sort((a, b) => Number(a.soldOut ?? false) - Number(b.soldOut ?? false));
     return result;
   }, [deals, activeStore, activeNeighborhood, sortBy]);
 
-  const handleFavoriteChange = (updated: string[]) => {
-    setFavorites(updated);
-  };
+  const activeCount = deals.filter(d => !d.soldOut).length;
 
   return (
-    <div className="min-h-screen bg-background pb-24">
+    <div className="min-h-screen bg-background pb-28">
       {/* Hero strip */}
-      <div className="bg-gradient-to-b from-primary/8 to-transparent pt-5 pb-4 px-4">
-        <div className="max-w-2xl mx-auto">
-          <p className="text-sm text-muted-foreground mb-4">
-            <span className="font-semibold text-foreground">{deals.length} deals</span> spotted across Alexandria
+      <div className="px-4 pt-5 pb-4">
+        <div className="max-w-2xl mx-auto space-y-4">
+          <HotSpot deals={deals} />
+          <p className="text-sm text-muted-foreground" data-testid="text-deal-count">
+            <span className="font-semibold text-foreground">{activeCount}</span> active{" "}
+            {activeCount === 1 ? "deal" : "deals"} across Alexandria
           </p>
           <FilterBar
             activeStore={activeStore}
@@ -54,7 +68,7 @@ export default function Home() {
       </div>
 
       {/* Deal feed */}
-      <div className="max-w-2xl mx-auto px-4 pt-3">
+      <div className="max-w-2xl mx-auto px-4 pt-1">
         {filteredDeals.length === 0 ? (
           <motion.div
             initial={{ opacity: 0, y: 12 }}
@@ -76,15 +90,21 @@ export default function Home() {
         ) : (
           <div className="space-y-3">
             <AnimatePresence mode="popLayout">
-              {filteredDeals.map((deal, i) => (
-                <DealCard
-                  key={deal.id}
-                  deal={deal}
-                  favorites={favorites}
-                  onFavoriteChange={handleFavoriteChange}
-                  index={i}
-                />
-              ))}
+              {filteredDeals.map((deal, i) => {
+                // Highlight the top card if it's a Budget Buster (>=50% off, not sold out, sorted to top)
+                const isHighlighted = i === 0 && !deal.soldOut && deal.savingsPct >= 50 && (sortBy === "discount" || sortBy === "budget");
+                return (
+                  <DealCard
+                    key={deal.id}
+                    deal={deal}
+                    favorites={favorites}
+                    onFavoriteChange={setFavorites}
+                    onDealsChange={setDeals}
+                    index={i}
+                    highlighted={isHighlighted}
+                  />
+                );
+              })}
             </AnimatePresence>
           </div>
         )}
@@ -96,7 +116,7 @@ export default function Home() {
       </div>
 
       {/* Floating action buttons */}
-      <div className="fixed bottom-6 right-4 flex flex-col items-end gap-2">
+      <div className="fixed bottom-6 right-4 flex flex-col items-end gap-2 z-40">
         <motion.button
           whileTap={{ scale: 0.95 }}
           onClick={() => setScanDialogOpen(true)}
@@ -109,7 +129,7 @@ export default function Home() {
         <Link href="/add">
           <motion.div
             whileTap={{ scale: 0.93 }}
-            className="flex items-center gap-2 bg-primary text-primary-foreground shadow-lg rounded-2xl px-5 py-3 text-sm font-semibold"
+            className="flex items-center gap-2 bg-primary text-primary-foreground shadow-lg rounded-2xl px-5 py-3 text-sm font-semibold cursor-pointer"
             data-testid="button-add-deal-fab"
           >
             <Plus className="w-4 h-4" />
@@ -118,30 +138,7 @@ export default function Home() {
         </Link>
       </div>
 
-      {/* Scan dialog */}
-      <Dialog open={scanDialogOpen} onOpenChange={setScanDialogOpen}>
-        <DialogContent className="max-w-sm mx-auto" data-testid="dialog-scan">
-          <DialogHeader>
-            <div className="flex items-center justify-center w-12 h-12 rounded-2xl bg-primary/10 mx-auto mb-2">
-              <Camera className="w-6 h-6 text-primary" />
-            </div>
-            <DialogTitle className="text-center">Scan Deal Sticker</DialogTitle>
-            <DialogDescription className="text-center text-sm">
-              Photo scanning will be added in a future version. For now, enter the deal manually.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-2 pt-2">
-            <Link href="/add">
-              <Button className="w-full" onClick={() => setScanDialogOpen(false)} data-testid="button-scan-to-manual">
-                Enter Deal Manually
-              </Button>
-            </Link>
-            <Button variant="ghost" className="w-full" onClick={() => setScanDialogOpen(false)} data-testid="button-scan-cancel">
-              Cancel
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <ScanDialog open={scanDialogOpen} onOpenChange={setScanDialogOpen} />
     </div>
   );
 }

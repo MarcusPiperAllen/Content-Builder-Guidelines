@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { formatDistanceToNow, differenceInDays, isToday, isTomorrow } from "date-fns";
-import { Star, MapPin, Clock, Store, ChevronDown, ChevronUp } from "lucide-react";
+import { Star, MapPin, Clock, Store, ChevronDown, ChevronUp, ThumbsUp, XCircle, Flame } from "lucide-react";
 import { motion } from "framer-motion";
 import { Deal } from "@/types/deal";
 import { storage } from "@/lib/storage";
@@ -10,7 +10,9 @@ interface DealCardProps {
   deal: Deal;
   favorites: string[];
   onFavoriteChange: (favorites: string[]) => void;
+  onDealsChange: (deals: Deal[]) => void;
   index: number;
+  highlighted?: boolean;
 }
 
 function getExpirationLabel(isoDate: string): { label: string; color: string } {
@@ -34,11 +36,13 @@ const STORE_COLORS: Record<string, string> = {
   Other: "bg-gray-50 text-gray-600 border-gray-200",
 };
 
-export function DealCard({ deal, favorites, onFavoriteChange, index }: DealCardProps) {
+export function DealCard({ deal, favorites, onFavoriteChange, onDealsChange, index, highlighted }: DealCardProps) {
   const [expanded, setExpanded] = useState(false);
   const isFav = favorites.includes(deal.store);
   const { label: expLabel, color: expColor } = getExpirationLabel(deal.expirationDate);
   const storeColor = STORE_COLORS[deal.store] || STORE_COLORS.Other;
+  const availableCount = deal.availableCount ?? 0;
+  const soldOut = deal.soldOut ?? false;
 
   const handleFavorite = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -46,18 +50,48 @@ export function DealCard({ deal, favorites, onFavoriteChange, index }: DealCardP
     onFavoriteChange(updated);
   };
 
+  const handleStillAvailable = () => {
+    onDealsChange(storage.incrementAvailable(deal.id));
+  };
+
+  const handleSoldOut = () => {
+    onDealsChange(storage.markSoldOut(deal.id));
+  };
+
   return (
     <motion.div
+      layout
       initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, delay: index * 0.04, ease: "easeOut" }}
+      animate={{ opacity: soldOut ? 0.5 : 1, y: 0 }}
+      transition={{ duration: 0.25, delay: Math.min(index, 8) * 0.03, ease: "easeOut" }}
       data-testid={`card-deal-${deal.id}`}
     >
-      <div className="bg-card border border-card-border rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow duration-200">
+      <div
+        className={cn(
+          "relative bg-card border rounded-2xl shadow-sm hover:shadow-md transition-all duration-200",
+          highlighted ? "border-primary/40 shadow-md p-5 ring-1 ring-primary/10" : "border-card-border p-4",
+          soldOut && "grayscale-[40%]"
+        )}
+      >
+        {highlighted && !soldOut && (
+          <div className="absolute -top-2.5 left-4 flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-orange-500 to-red-500 text-white text-[10px] font-bold uppercase tracking-wide shadow-md">
+            <Flame className="w-2.5 h-2.5" />
+            Top Deal
+          </div>
+        )}
+        {soldOut && (
+          <div className="absolute top-3 right-3 px-2 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-bold uppercase tracking-wide">
+            Sold Out
+          </div>
+        )}
+
         {/* Header row */}
         <div className="flex items-start justify-between gap-2 mb-3">
           <div className="flex-1 min-w-0">
-            <h3 className="font-semibold text-[15px] text-foreground leading-tight mb-1 truncate" data-testid={`text-item-${deal.id}`}>
+            <h3 className={cn(
+              "font-semibold text-foreground leading-tight mb-1.5 truncate",
+              highlighted ? "text-base" : "text-[15px]"
+            )} data-testid={`text-item-${deal.id}`}>
               {deal.itemName}
             </h3>
             <div className="flex items-center flex-wrap gap-1.5">
@@ -71,28 +105,36 @@ export function DealCard({ deal, favorites, onFavoriteChange, index }: DealCardP
               </span>
             </div>
           </div>
-          <button
-            onClick={handleFavorite}
-            className="flex-shrink-0 p-1 rounded-lg transition-colors hover:bg-accent"
-            data-testid={`button-favorite-${deal.id}`}
-            aria-label={isFav ? "Remove from favorites" : "Add to favorites"}
-          >
-            <Star
-              className={cn("w-4 h-4 transition-colors", isFav ? "fill-amber-400 text-amber-400" : "text-muted-foreground/50")}
-            />
-          </button>
+          {!soldOut && (
+            <button
+              onClick={handleFavorite}
+              className="flex-shrink-0 p-1.5 rounded-lg transition-colors hover:bg-accent"
+              data-testid={`button-favorite-${deal.id}`}
+              aria-label={isFav ? "Remove from favorites" : "Add to favorites"}
+            >
+              <Star className={cn("w-4 h-4 transition-colors", isFav ? "fill-amber-400 text-amber-400" : "text-muted-foreground/50")} />
+            </button>
+          )}
         </div>
 
         {/* Price row */}
-        <div className="flex items-center gap-3 mb-2">
-          <span className="text-2xl font-bold text-primary" data-testid={`text-sale-price-${deal.id}`}>
+        <div className="flex items-center gap-3 mb-2.5">
+          <span className={cn(
+            "font-bold text-primary",
+            highlighted ? "text-[28px]" : "text-2xl"
+          )} data-testid={`text-sale-price-${deal.id}`}>
             ${deal.salePrice.toFixed(2)}
           </span>
           <span className="text-sm text-muted-foreground line-through" data-testid={`text-original-price-${deal.id}`}>
             ${deal.originalPrice.toFixed(2)}
           </span>
           <span
-            className="ml-auto inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-primary/10 text-primary border border-primary/20"
+            className={cn(
+              "ml-auto inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold border",
+              deal.savingsPct >= 50
+                ? "bg-gradient-to-r from-orange-500 to-red-500 text-white border-transparent shadow-sm"
+                : "bg-primary/10 text-primary border-primary/20"
+            )}
             data-testid={`badge-savings-${deal.id}`}
           >
             {Math.round(deal.savingsPct)}% off
@@ -112,7 +154,7 @@ export function DealCard({ deal, favorites, onFavoriteChange, index }: DealCardP
 
         {/* Notes (expandable) */}
         {deal.notes && (
-          <div className="mt-2 border-t border-border/50 pt-2">
+          <div className="mt-2.5 border-t border-border/50 pt-2">
             <button
               className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
               onClick={() => setExpanded(e => !e)}
@@ -122,11 +164,48 @@ export function DealCard({ deal, favorites, onFavoriteChange, index }: DealCardP
               {expanded ? "Hide note" : "Note"}
             </button>
             {expanded && (
-              <p className="mt-1 text-xs text-muted-foreground leading-relaxed" data-testid={`text-notes-${deal.id}`}>
+              <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed" data-testid={`text-notes-${deal.id}`}>
                 {deal.notes}
               </p>
             )}
           </div>
+        )}
+
+        {/* Community trust footer */}
+        {!soldOut ? (
+          <div className="mt-3 pt-3 border-t border-border/60 flex items-center gap-2">
+            <button
+              onClick={handleStillAvailable}
+              className="flex-1 flex items-center justify-center gap-1.5 text-xs font-medium px-3 py-2 rounded-xl border border-border bg-background hover:bg-primary/5 hover:border-primary/30 hover:text-primary transition-all"
+              data-testid={`button-still-available-${deal.id}`}
+            >
+              <ThumbsUp className="w-3.5 h-3.5" />
+              Still Available
+              {availableCount > 0 && (
+                <span className="ml-0.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-primary/15 text-primary text-[10px] font-bold">
+                  {availableCount}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={handleSoldOut}
+              className="flex items-center justify-center gap-1.5 text-xs font-medium px-3 py-2 rounded-xl border border-border bg-background hover:bg-destructive/5 hover:border-destructive/30 hover:text-destructive transition-all"
+              data-testid={`button-sold-out-${deal.id}`}
+            >
+              <XCircle className="w-3.5 h-3.5" />
+              Sold Out
+            </button>
+          </div>
+        ) : (
+          <div className="mt-3 pt-3 border-t border-border/60 text-center">
+            <span className="text-xs text-muted-foreground">Marked sold out by the community</span>
+          </div>
+        )}
+
+        {availableCount > 0 && !soldOut && (
+          <p className="mt-2 text-[11px] text-muted-foreground text-center" data-testid={`text-confirmations-${deal.id}`}>
+            {availableCount} {availableCount === 1 ? "person" : "people"} confirmed this deal
+          </p>
         )}
       </div>
     </motion.div>

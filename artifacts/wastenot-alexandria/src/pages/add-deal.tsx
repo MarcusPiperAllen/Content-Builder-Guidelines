@@ -1,19 +1,24 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ArrowLeft, Leaf } from "lucide-react";
+import { ArrowLeft, Leaf, Sparkles } from "lucide-react";
 import { format } from "date-fns";
 import { storage } from "@/lib/storage";
 import { STORES, NEIGHBORHOODS } from "@/types/deal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { PhotoUpload } from "@/components/PhotoUpload";
+
+// We pass an in-progress photo between routes (e.g. when the user taps "Add
+// Photo" on the home FAB and is sent to this form) using sessionStorage. This
+// avoids ballooning the URL with a base64 string. Cleared on submit/unmount.
+const PENDING_PHOTO_KEY = "wastenot_pending_photo";
 
 const schema = z.object({
   itemName: z.string().min(1, "Item name is required").max(80, "Too long"),
@@ -38,6 +43,25 @@ export default function AddDeal() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const today = format(new Date(), "yyyy-MM-dd");
+
+  const [photoUrl, setPhotoUrl] = useState<string | undefined>(() => {
+    try {
+      return sessionStorage.getItem(PENDING_PHOTO_KEY) ?? undefined;
+    } catch {
+      return undefined;
+    }
+  });
+
+  // Persist the in-progress photo while the user fills out the form so it
+  // survives accidental refreshes; clear it on submit.
+  useEffect(() => {
+    try {
+      if (photoUrl) sessionStorage.setItem(PENDING_PHOTO_KEY, photoUrl);
+      else sessionStorage.removeItem(PENDING_PHOTO_KEY);
+    } catch {
+      // ignore quota errors here — the photo is still in component state
+    }
+  }, [photoUrl]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -70,9 +94,39 @@ export default function AddDeal() {
       expirationDate: new Date(values.expirationDate).toISOString(),
       notes: values.notes || "",
       postedAt: new Date().toISOString(),
+      photoUrl,
+      availableCount: 0,
+      soldOut: false,
     };
-    storage.saveDeal(deal);
+
+    try {
+      storage.saveDeal(deal);
+    } catch (e) {
+      // Most likely localStorage quota exceeded due to too many photos. Drop
+      // the photo and try again so the deal still posts.
+      if (photoUrl) {
+        try {
+          storage.saveDeal({ ...deal, photoUrl: undefined });
+          toast({
+            title: "Photo skipped",
+            description: "Storage limit reached — your deal posted without the photo. Future versions will use cloud storage.",
+            variant: "destructive",
+          });
+          sessionStorage.removeItem(PENDING_PHOTO_KEY);
+          setLocation("/");
+          return;
+        } catch (err) {
+          toast({ title: "Could not save deal", description: "Please try again.", variant: "destructive" });
+          console.error(err, e);
+          return;
+        }
+      }
+      toast({ title: "Could not save deal", description: "Please try again.", variant: "destructive" });
+      return;
+    }
+
     toast({ title: "Deal posted!", description: `${deal.itemName} at ${deal.store} is now live.` });
+    sessionStorage.removeItem(PENDING_PHOTO_KEY);
     setLocation("/");
   };
 
@@ -102,6 +156,18 @@ export default function AddDeal() {
 
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5" data-testid="form-add-deal">
+
+            {/* Photo upload */}
+            <div>
+              <label className="text-sm font-medium leading-none mb-2 inline-flex items-center gap-1.5">
+                Photo <span className="text-muted-foreground font-normal">(optional)</span>
+              </label>
+              <PhotoUpload value={photoUrl} onChange={setPhotoUrl} />
+              <p className="mt-1.5 text-[11px] text-muted-foreground/80 inline-flex items-center gap-1">
+                <Sparkles className="w-2.5 h-2.5" />
+                AI Vision auto-fill is on the roadmap — for now, fields below are filled by hand.
+              </p>
+            </div>
 
             {/* Item name */}
             <FormField

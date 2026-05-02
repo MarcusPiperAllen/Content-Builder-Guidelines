@@ -1,35 +1,42 @@
-import { useState, useMemo } from "react";
-import { Link } from "wouter";
+import { useState, useMemo, useRef } from "react";
+import { Link, useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
-import { Camera, Plus, Leaf } from "lucide-react";
+import { Camera, Plus, Leaf, Loader2 } from "lucide-react";
 import { Deal, Store, Neighborhood, SortOption } from "@/types/deal";
 import { storage } from "@/lib/storage";
+import { compressImageFile } from "@/lib/image";
 import { DealCard } from "@/components/DealCard";
 import { FilterBar } from "@/components/FilterBar";
 import { HotSpot } from "@/components/HotSpot";
-import { ScanDialog } from "@/components/ScanDialog";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
+
+// We pass the in-progress photo to the Add Deal page via sessionStorage to
+// avoid stuffing a base64 string into the URL.
+const PENDING_PHOTO_KEY = "wastenot_pending_photo";
 
 export default function Home() {
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const photoInputRef = useRef<HTMLInputElement>(null);
+
   const [deals, setDeals] = useState<Deal[]>(() => storage.getDeals());
   const [favorites, setFavorites] = useState<string[]>(() => storage.getFavorites());
   const [activeStore, setActiveStore] = useState<Store | "All">("All");
   const [activeNeighborhood, setActiveNeighborhood] = useState<Neighborhood | "All">("All");
   const [sortBy, setSortBy] = useState<SortOption>("discount");
-  const [scanDialogOpen, setScanDialogOpen] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   const filteredDeals = useMemo(() => {
     let result = [...deals];
     if (activeStore !== "All") result = result.filter(d => d.store === activeStore);
     if (activeNeighborhood !== "All") result = result.filter(d => d.neighborhood === activeNeighborhood);
 
-    // Sort logic
     if (sortBy === "discount") {
       result.sort((a, b) => b.savingsPct - a.savingsPct);
     } else if (sortBy === "expiration") {
       result.sort((a, b) => new Date(a.expirationDate).getTime() - new Date(b.expirationDate).getTime());
     } else if (sortBy === "budget") {
-      // Budget Busters: 50%+ first (sorted by discount desc), then everything else (by discount desc)
       result.sort((a, b) => {
         const aBuster = a.savingsPct >= 50 ? 1 : 0;
         const bBuster = b.savingsPct >= 50 ? 1 : 0;
@@ -38,15 +45,56 @@ export default function Home() {
       });
     }
 
-    // Always push sold-out to the bottom
     result.sort((a, b) => Number(a.soldOut ?? false) - Number(b.soldOut ?? false));
     return result;
   }, [deals, activeStore, activeNeighborhood, sortBy]);
 
   const activeCount = deals.filter(d => !d.soldOut).length;
 
+  const handlePhotoSelected = async (file: File | undefined) => {
+    if (!file) return;
+    setPhotoBusy(true);
+    try {
+      const dataUrl = await compressImageFile(file);
+      try {
+        sessionStorage.setItem(PENDING_PHOTO_KEY, dataUrl);
+      } catch {
+        // sessionStorage quota issues are extremely rare with one image, but
+        // we still degrade gracefully by routing without the prefilled photo.
+        toast({
+          title: "Photo too large to carry over",
+          description: "Try uploading the photo again from the Add Deal form.",
+          variant: "destructive",
+        });
+        setPhotoBusy(false);
+        return;
+      }
+      setLocation("/add");
+    } catch (e) {
+      toast({
+        title: "Could not load that photo",
+        description: e instanceof Error ? e.message : "Try a different image.",
+        variant: "destructive",
+      });
+    } finally {
+      setPhotoBusy(false);
+      if (photoInputRef.current) photoInputRef.current.value = "";
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background pb-28">
+      {/* Hidden file input for the FAB Add Photo flow */}
+      <input
+        ref={photoInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => handlePhotoSelected(e.target.files?.[0])}
+        data-testid="input-fab-photo"
+      />
+
       {/* Hero strip */}
       <div className="px-4 pt-5 pb-4">
         <div className="max-w-2xl mx-auto space-y-4">
@@ -91,8 +139,9 @@ export default function Home() {
           <div className="space-y-3">
             <AnimatePresence mode="popLayout">
               {filteredDeals.map((deal, i) => {
-                // Highlight the top card if it's a Budget Buster (>=50% off, not sold out, sorted to top)
-                const isHighlighted = i === 0 && !deal.soldOut && deal.savingsPct >= 50 && (sortBy === "discount" || sortBy === "budget");
+                const isHighlighted =
+                  i === 0 && !deal.soldOut && deal.savingsPct >= 50 &&
+                  (sortBy === "discount" || sortBy === "budget");
                 return (
                   <DealCard
                     key={deal.id}
@@ -119,12 +168,17 @@ export default function Home() {
       <div className="fixed bottom-6 right-4 flex flex-col items-end gap-2 z-40">
         <motion.button
           whileTap={{ scale: 0.95 }}
-          onClick={() => setScanDialogOpen(true)}
-          className="flex items-center gap-2 bg-card border border-border shadow-lg rounded-2xl px-4 py-2.5 text-sm font-medium text-foreground hover:bg-accent transition-colors"
-          data-testid="button-scan-deal"
+          onClick={() => photoInputRef.current?.click()}
+          disabled={photoBusy}
+          className="flex items-center gap-2 bg-card border border-border shadow-lg rounded-2xl px-4 py-2.5 text-sm font-medium text-foreground hover:bg-accent transition-colors disabled:opacity-70"
+          data-testid="button-add-photo"
         >
-          <Camera className="w-4 h-4 text-primary" />
-          Scan Deal Sticker
+          {photoBusy ? (
+            <Loader2 className="w-4 h-4 animate-spin text-primary" />
+          ) : (
+            <Camera className="w-4 h-4 text-primary" />
+          )}
+          {photoBusy ? "Loading..." : "Add Photo"}
         </motion.button>
         <Link href="/add">
           <motion.div
@@ -137,8 +191,6 @@ export default function Home() {
           </motion.div>
         </Link>
       </div>
-
-      <ScanDialog open={scanDialogOpen} onOpenChange={setScanDialogOpen} />
     </div>
   );
 }
